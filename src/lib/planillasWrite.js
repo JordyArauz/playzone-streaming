@@ -1,5 +1,6 @@
 import { profileKey, sharedProfilePin } from './sharedProfilePin.js';
-import { validateContact, validateDateRange } from './planillasValidation.js';
+import { businessDateISO, oneMonthAfterISO } from './planillasRenewal.js';
+import { validateContact, validateDateRange, validateNewClientDates } from './planillasValidation.js';
 
 // Mapeo de campos permitido explícitamente; nunca enviamos todo el objeto del navegador.
 const ACCOUNT_FIELDS = {
@@ -86,16 +87,23 @@ export async function createAccount(db, userId, sheet, email) {
   const row = { id: crypto.randomUUID(), platform, type, email: asNullable(email), status: 'Pendiente', owner_id: userId, created_at: stamp, updated_at: stamp };
   return currentRow(await db.from('accounts').insert(row).select('id').single());
 }
-export async function createClient(db, userId, sheet, account, name, profile = '', inheritedPin = '') {
+export async function createClient(db, userId, sheet, account, name, profile = '', inheritedPin = '', details = {}) {
   requiredAdmin(userId);
   if (!String(name ?? '').trim()) throw new Error('Es necesario escribir el nombre del cliente.');
   const [platform] = sheetPlatform(sheet);
   const stamp = new Date().toISOString();
+  const today = businessDateISO(new Date(stamp));
+  const contact = validateContact(details.contact);
+  if (!contact.valid) throw new Error(contact.message);
+  const startISO = details.startISO ?? today;
+  const period = validateNewClientDates(startISO, details.endISO ?? oneMonthAfterISO(startISO));
+  if (!period.valid) throw new Error(period.message);
   const row = {
     id: crypto.randomUUID(), created_at: stamp, updated_at: stamp,
     account_id: account.id, platform, client_name: String(name).trim(),
     profile_name: sheet === 'ChatGPT Plus' ? null : asNullable(profile),
-    pin: sheet === 'Netflix Compartido' ? asNullable(inheritedPin) : null, contact: null, status: 'Pendiente', owner_id: userId,
+    pin: sheet === 'Netflix Compartido' ? asNullable(inheritedPin) : null, contact: asNullable(contact.display),
+    start_date: period.startISO, end_date: period.endISO, status: 'Pendiente', owner_id: userId,
     payment_method: 'Sin especificar', payment_status: 'Sin verificar',
   };
   return currentRow(await db.from('clients').insert(row).select('id').single());

@@ -3,6 +3,7 @@ import { supabase } from './lib/supabaseClient';
 import Planillas, { getInitialPlanillasDueItems } from './pages/Planillas';
 import ReminderCenter from './components/ReminderCenter';
 import { disablePlayZonePush } from './lib/pushNotifications';
+import { normalizeWhatsAppNumber, whatsappChatUrlForUserAgent, contactMatchesSearch } from './lib/planillasValidation';
 import { visibleNote } from './lib/visibleNote';
 import netflixLogo from './assets/brands/netflix.jpg';
 import primeVideoLogo from './assets/brands/prime-video.webp';
@@ -119,8 +120,8 @@ function platformMatches(left, right) {
   return normalizePlatformName(left) === normalizePlatformName(right);
 }
 
-function validateBolivianContact(contact) {
-  return /^[67]\d{7}$/.test(contact);
+function hasValidContact(contact) {
+  return Boolean(normalizeWhatsAppNumber(contact));
 }
 
 function isEndDateBeforeStartDate(startDate, endDate) {
@@ -472,7 +473,7 @@ export default function App() {
         ]
           .join(' ')
           .toLowerCase();
-        const matchesSearch = !term || text.includes(term);
+        const matchesSearch = !term || text.includes(term) || contactMatchesSearch(record.contact, term);
         const matchesPlatform =
           platformFilter === 'Todas' ||
           platformMatches(record.platform, platformFilter);
@@ -746,9 +747,9 @@ export default function App() {
 
   async function copyContact(record) {
     const contact = record.contact?.trim() || '';
-    if (!validateBolivianContact(contact)) {
+    if (!hasValidContact(contact)) {
       showNotice(
-        'Este cliente no tiene un número boliviano válido para copiar.',
+        'Este cliente no tiene un número válido para copiar.',
         'error',
       );
       return;
@@ -777,13 +778,13 @@ export default function App() {
   }
 
   function openWhatsApp(contact) {
-    const cleanContact = contact?.trim() || '';
-    if (!validateBolivianContact(cleanContact)) return;
-    window.open(
-      `https://wa.me/591${cleanContact}`,
-      '_blank',
-      'noopener,noreferrer',
-    );
+    const url = whatsappChatUrlForUserAgent(contact, navigator.userAgent);
+    if (!url) return;
+    if (url.startsWith('playzone-wa-business://')) {
+      window.location.assign(url);
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
   }
 
   function goToTab(tab) {
@@ -1635,7 +1636,7 @@ export default function App() {
                             Contacto:{' '}
                             <strong>{record.contact || 'Sin dato'}</strong>
                           </span>
-                          {validateBolivianContact(record.contact || '') && (
+                          {hasValidContact(record.contact || '') && (
                             <span className="quick-actions">
                               <button
                                 type="button"
@@ -2010,7 +2011,7 @@ function RecordDetailModal({
   onWhatsApp,
   onOpenPlanillas,
 }) {
-  const canUseWhatsApp = validateBolivianContact(record.contact || '');
+  const canUseWhatsApp = hasValidContact(record.contact || '');
 
   return (
     <DetailModal

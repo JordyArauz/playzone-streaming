@@ -116,7 +116,7 @@ test('la edicion se estabiliza y distingue error de lectura del guardado', () =>
   const panel = text('src/pages/Planillas.jsx');
   const app = text('src/App.jsx');
   assert.match(panel,/const PlanillasEditContext = createContext\(null\)/);
-  assert.match(panel,/onEditingActiveChange\?\.\(Boolean\(editing\) \|\| busy\)/);
+  assert.match(panel,/onEditingActiveChange\?\.\(Boolean\(editing\) \|\| busy \|\| Boolean\(newClient\)\)/);
   assert.match(panel,/Guardado en Supabase, pero falló la actualización visual/);
   assert.match(app,/editingPlanillasRef\.current/);
   assert.doesNotMatch(panel,/key=\{`\$\{member\.id\}:\$\{search\}`\}/);

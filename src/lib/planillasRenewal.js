@@ -58,6 +58,15 @@ function plusUtcMonth(date) {
     Math.min(date.getUTCDate(), lastDay)));
 }
 
+/** Un mes calendario después, limitado al último día del mes de destino. */
+export function oneMonthAfterISO(startISO) {
+  const start = isoDate(startISO);
+  if (!start || Number.isNaN(start.getTime()) || toISO(start) !== startISO) {
+    throw new Error('Fecha de inicio no válida.');
+  }
+  return toISO(plusUtcMonth(start));
+}
+
 /** Nuevo ciclo: día posterior al fin anterior, hasta el día anterior a un mes después. */
 export function extendPeriodOneMonth(startISO, endISO) {
   if (!isoPattern.test(startISO) || !isoPattern.test(endISO)) throw new Error('Fechas incompletas.');

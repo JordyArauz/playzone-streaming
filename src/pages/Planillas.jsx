@@ -7,11 +7,15 @@ import chatgptLogo from '../assets/brands/chatgpt-plus.jpg';
 import whatsappLogo from '../assets/brands/whatsapp.svg';
 import {
   normalizeWhatsAppNumber,
+  whatsappChatUrlForUserAgent,
+  contactMatchesSearch,
+  validateNewClientDates,
   validateContact,
   validateDateRange,
 } from '../lib/planillasValidation';
 import {
   businessDateISO,
+  oneMonthAfterISO,
   effectiveStatus,
 } from '../lib/planillasRenewal';
 import { mapSupabaseToPlanillas } from '../lib/planillasFromSupabase';
@@ -48,28 +52,8 @@ const platformLogos = {
   'ChatGPT Plus': chatgptLogo,
 };
 
-function isLinuxDesktop() {
-  if (typeof navigator === 'undefined') return false;
-
-  return (
-    /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent)
-  );
-}
-
-function getWhatsAppChatUrl(number) {
-  // Linux KDE: el lanzador local abre Chrome con el perfil Business.
-  // En móviles y otros sistemas conservamos los enlaces web normales.
-  if (isLinuxDesktop()) {
-    return `playzone-wa-business://chat?phone=${number}`;
-  }
-
-  const isMobile =
-    typeof navigator !== 'undefined' &&
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-
-  return isMobile
-    ? `https://wa.me/${number}`
-    : `https://web.whatsapp.com/send?phone=${number}`;
+function getWhatsAppChatUrl(contact) {
+  return whatsappChatUrlForUserAgent(contact, typeof navigator === 'undefined' ? '' : navigator.userAgent);
 }
 
 // Etapa 3: nunca se muestran ni se cargan cuentas/clientes ficticios.
@@ -120,13 +104,17 @@ function EditableAccountValue({ account, field }) {
 }
 
 function EditableMemberValue({ account, member, field }) {
-  const { editing, readOnly, setEditing, commitCellOnKey, saveCell } = useContext(PlanillasEditContext);
+  const { editing, readOnly, setEditing, commitCellOnKey, saveCell, openNewClient } = useContext(PlanillasEditContext);
   const cell = {
     type: 'member',
     accountId: account.id,
     memberId: member.id,
     field,
   };
+  if (field === 'name' && String(member.id).startsWith('empty-profile:')) {
+    return <button type="button" className="planilla-empty-client-btn" disabled={readOnly}
+      onClick={() => openNewClient(account.id, member.profile)}>＋ Agregar cliente</button>;
+  }
   if (sameEditingCell(editing, cell))
     return (
       <input
@@ -157,6 +145,7 @@ function EditableMemberValue({ account, member, field }) {
 
 function ContactWithWhatsApp({ account, member }) {
   const number = normalizeWhatsAppNumber(member.contact);
+  const chatUrl = getWhatsAppChatUrl(member.contact);
 
   return (
     <div className="planilla-contact-content">
@@ -171,11 +160,11 @@ function ContactWithWhatsApp({ account, member }) {
       {number && (
         <a
           className="planilla-whatsapp-link"
-          href={getWhatsAppChatUrl(number)}
-          target={isLinuxDesktop() ? undefined : '_blank'}
+          href={chatUrl}
+          target={chatUrl?.startsWith('playzone-wa-business://') ? '_self' : '_blank'}
           rel="noopener noreferrer"
-          title={`Abrir chat en WhatsApp Business con ${member.name || number}`}
-          aria-label={`Abrir WhatsApp Business con ${member.name || number}`}
+          title={`Abrir chat en WhatsApp con ${member.name || number}`}
+          aria-label={`Abrir WhatsApp con ${member.name || number}`}
         >
           <img src={whatsappLogo} alt="" aria-hidden="true" />
         </a>
@@ -421,6 +410,8 @@ export default function Planillas({
   const [search, setSearch] = useState('');
 
   const [editing, setEditing] = useState(null);
+  const [newClient, setNewClient] = useState(null);
+  const newClientDialog = useRef(null);
 
   const groupedData = remoteView.groupedData;
   const [todayISO, setTodayISO] = useState(() => businessDateISO());
@@ -433,9 +424,14 @@ export default function Planillas({
   const [validationError, setValidationError] = useState(null);
 
   useEffect(() => {
-    onEditingActiveChange?.(Boolean(editing) || busy);
+    onEditingActiveChange?.(Boolean(editing) || busy || Boolean(newClient));
     return () => onEditingActiveChange?.(false);
-  }, [Boolean(editing), busy, onEditingActiveChange]);
+  }, [Boolean(editing), busy, Boolean(newClient), onEditingActiveChange]);
+
+  useEffect(() => {
+    const dialog = newClientDialog.current;
+    if (newClient && dialog && !dialog.open) dialog.showModal();
+  }, [Boolean(newClient)]);
 
   // Los menus de estado via portal se cierran cuando la pagina se desplaza.
   useEffect(() => {
@@ -553,18 +549,7 @@ export default function Planillas({
         setEditing(null);
         return;
       }
-      performWrite(
-        () =>
-          createClient(
-            supabase,
-            userId,
-            activeSheet,
-            account,
-            raw,
-            member.profile,
-          ),
-        nextCell,
-      );
+      openNewClient(account.id, member.profile, raw);
       return;
     }
     performWrite(
@@ -690,7 +675,8 @@ export default function Planillas({
           <button
             type="button"
             className="planilla-add-member-btn"
-            onClick={() => addMember(account.id)}
+            disabled={readOnly}
+            onClick={() => openNewClient(account.id)}
           >
             ＋ Agregar cliente
           </button>
@@ -699,47 +685,63 @@ export default function Planillas({
     );
   }
 
-  async function addMember(accountId) {
+  function openNewClient(accountId, fixedProfile = '', name = '') {
     if (readOnly) return;
     const account = remoteAccounts.find((item) => item.id === accountId);
     if (!account) return;
-    const name = window.prompt(
-      'Nombre del nuevo cliente (Cancelar no guarda):',
-      '',
-    );
-    if (name === null) return;
-    if (!name.trim()) {
-      setValidationError('El nombre del cliente es obligatorio.');
+    const fixed = !['Netflix Compartido', 'ChatGPT Plus'].includes(activeSheet);
+    const available = (groupedData[activeSheet] || []).find((item) => item.id === accountId)
+      ?.members.filter((member) => String(member.id).startsWith('empty-profile:')) || [];
+    if (fixed && !available.length) {
+      setValidationError('No hay perfiles disponibles en esta cuenta.');
       return;
     }
-    let profile = '';
-    if (activeSheet !== 'ChatGPT Plus') {
-      const entered = window.prompt(
-        'Nombre del perfil (puede estar vacío):',
-        '',
-      );
-      if (entered === null) return;
-      profile = entered;
+    const today = businessDateISO();
+    setEditing(null);
+    setValidationError(null);
+    setNewClient({ accountId, sheet: activeSheet, name, contact: '',
+      profile: fixed ? (fixedProfile || available[0].profile) : '',
+      fixedProfiles: fixed ? available.map((member) => member.profile) : [],
+      startISO: today, endISO: oneMonthAfterISO(today) });
+  }
+
+  function updateNewClient(field, value) {
+    setNewClient((current) => current ? { ...current, [field]: value } : null);
+    setValidationError(null);
+  }
+
+  function closeNewClient() {
+    if (busyRef.current) return;
+    setNewClient(null);
+    setValidationError(null);
+  }
+
+  async function submitNewClient(event) {
+    event.preventDefault();
+    if (readOnly || !newClient || busyRef.current) return;
+    const draft = newClient;
+    const account = remoteAccounts.find((item) => item.id === draft.accountId);
+    if (!account) { setValidationError('La cuenta ya no está disponible.'); return; }
+    if (!draft.name.trim()) { setValidationError('El nombre del cliente es obligatorio.'); return; }
+    const contact = validateContact(draft.contact);
+    if (!contact.valid) { setValidationError(contact.message); return; }
+    const dates = validateNewClientDates(draft.startISO, draft.endISO);
+    if (!dates.valid) { setValidationError(dates.message); return; }
+    if (draft.fixedProfiles.length) {
+      const available = (groupedData[draft.sheet] || []).find((item) => item.id === account.id)
+        ?.members.some((member) => String(member.id).startsWith('empty-profile:') && member.profile === draft.profile);
+      if (!available) { setValidationError('Ese perfil ya no está disponible.'); return; }
     }
-    const created = await performWrite(() =>
-      createClient(
-        supabase, userId, activeSheet, account, name, profile,
-        activeSheet === 'Netflix Compartido'
-          ? sharedProfilePin(
-              remoteClients.filter((client) => client.accountId === accountId),
-              profile,
-            )
-          : '',
-      ),
-    );
+    const created = await performWrite(() => createClient(
+      supabase, userId, draft.sheet, account, draft.name, draft.profile,
+      draft.sheet === 'Netflix Compartido' ? sharedProfilePin(
+        remoteClients.filter((client) => client.accountId === account.id), draft.profile,
+      ) : '',
+      { contact: draft.contact, startISO: dates.startISO, endISO: dates.endISO },
+    ));
     if (created?.id) {
+      setNewClient(null);
       setSearch('');
-      setEditing({
-        type: 'member',
-        accountId,
-        memberId: created.id,
-        field: 'contact',
-      });
     }
   }
 
@@ -970,7 +972,7 @@ export default function Planillas({
 
         .join(' ');
 
-      return accountText.includes(query) || membersText.includes(query);
+      return accountText.includes(query) || membersText.includes(query) || account.members.some((member) => contactMatchesSearch(member.contact, query));
     });
   }, [groupedData, activeSheet, search]);
 
@@ -1434,7 +1436,7 @@ export default function Planillas({
 
       .toLowerCase();
 
-    return searchableText.includes(query);
+    return searchableText.includes(query) || contactMatchesSearch(member.contact, query);
   }
 
   function renderAccountBlock(account) {
@@ -1650,14 +1652,14 @@ export default function Planillas({
         </table>
         </div>
 
-        <AccountActions account={account} allowAddMember={isNetflixShared} />
+        <AccountActions account={account} allowAddMember={isNetflixShared || account.members.some((member) => String(member.id).startsWith('empty-profile:'))} />
       </div>
     );
   }
 
   const editTools = {
     editing, readOnly, setEditing, commitCellOnKey, saveCell, saveGroup,
-    changePaidStatus, todayISO,
+    changePaidStatus, todayISO, openNewClient,
   };
   return (
     <PlanillasEditContext.Provider value={editTools}>
@@ -1675,11 +1677,10 @@ export default function Planillas({
           <div>
             <h2>📑 Planillas</h2>
           </div>
-          <div className="planillas-notification-slot">
-            {notificationCenter}
-          </div>
         </div>
 
+        <div className="planillas-sticky-tools">
+          <div className="planillas-platform-row">
         <nav className="planillas-tabs" aria-label="Hojas de PlayZone">
           {sheets.map((sheet) => (
             <button
@@ -1713,36 +1714,11 @@ export default function Planillas({
             </button>
           ))}
         </nav>
+          <div className="planillas-notification-slot">
+            {notificationCenter}
+          </div>
+          </div>
 
-        {(remoteLoading || remoteError ||
-          remoteView.unsupportedAccounts.length > 0 ||
-          remoteView.unlinkedClients.length > 0) && <div
-          role={remoteError ? 'alert' : 'status'}
-          style={{
-            margin: '10px 0',
-            padding: '9px 12px',
-            border: '1px solid rgba(154,123,244,.38)',
-            borderRadius: 9,
-            fontSize: 12,
-          }}
-        >
-          {remoteLoading
-            ? '⏳ Leyendo cuentas y clientes desde Supabase…'
-            : remoteError
-              ? `⚠️ No se pudo consultar Supabase: ${remoteError}`
-              : '⚠️ Hay datos fuera de las cinco planillas.'}
-          {!remoteLoading &&
-            !remoteError &&
-            (remoteView.unsupportedAccounts.length > 0 ||
-              remoteView.unlinkedClients.length > 0) && (
-              <span style={{ display: 'block', opacity: 0.8, marginTop: 4 }}>
-                {remoteView.unsupportedAccounts.length} cuenta(s) de otras
-                plataformas y {remoteView.unlinkedClients.length} cliente(s) sin
-                cuenta asociada no se muestran en estas cinco planillas; sí
-                permanecen en Supabase y en las listas originales.
-              </span>
-            )}
-        </div>}
         <div className="planillas-account-tools">
           <form
             className="filters planillas-search"
@@ -1781,6 +1757,36 @@ export default function Planillas({
           </button>
         </div>
 
+        </div>
+        {(remoteLoading || remoteError ||
+          remoteView.unsupportedAccounts.length > 0 ||
+          remoteView.unlinkedClients.length > 0) && <div
+          role={remoteError ? 'alert' : 'status'}
+          style={{
+            margin: '10px 0',
+            padding: '9px 12px',
+            border: '1px solid rgba(154,123,244,.38)',
+            borderRadius: 9,
+            fontSize: 12,
+          }}
+        >
+          {remoteLoading
+            ? '⏳ Leyendo cuentas y clientes desde Supabase…'
+            : remoteError
+              ? `⚠️ No se pudo consultar Supabase: ${remoteError}`
+              : '⚠️ Hay datos fuera de las cinco planillas.'}
+          {!remoteLoading &&
+            !remoteError &&
+            (remoteView.unsupportedAccounts.length > 0 ||
+              remoteView.unlinkedClients.length > 0) && (
+              <span style={{ display: 'block', opacity: 0.8, marginTop: 4 }}>
+                {remoteView.unsupportedAccounts.length} cuenta(s) de otras
+                plataformas y {remoteView.unlinkedClients.length} cliente(s) sin
+                cuenta asociada no se muestran en estas cinco planillas; sí
+                permanecen en Supabase y en las listas originales.
+              </span>
+            )}
+        </div>}
         {validationError && (
           <div className="planillas-validation-notice" role="alert">
             <span>
@@ -1818,6 +1824,35 @@ export default function Planillas({
           )}
         </div>
       </section>
+      {newClient && <dialog ref={newClientDialog} className="planillas-client-dialog"
+        aria-labelledby="new-client-title" onCancel={(event) => { event.preventDefault(); closeNewClient(); }}>
+        <form className="planillas-client-form" onSubmit={submitNewClient}>
+          <h2 id="new-client-title">Agregar cliente</h2>
+          <p>{newClient.sheet}</p>
+          <fieldset disabled={busy}>
+            <label>Nombre del cliente<input autoFocus required value={newClient.name}
+              onChange={(event) => updateNewClient('name', event.target.value)} /></label>
+            {newClient.sheet !== 'ChatGPT Plus' && (newClient.fixedProfiles.length ? (
+              <label>Perfil<select value={newClient.profile} onChange={(event) => updateNewClient('profile', event.target.value)}>
+                {newClient.fixedProfiles.map((profile) => <option key={profile}>{profile}</option>)}
+              </select></label>
+            ) : <label>Perfil<input value={newClient.profile} onChange={(event) => updateNewClient('profile', event.target.value)} /></label>)}
+            <label>Número de contacto<input type="tel" autoComplete="off" placeholder="Ej. 3 3313031"
+              value={newClient.contact} onChange={(event) => updateNewClient('contact', event.target.value)} /></label>
+            <div className="planillas-client-dates">
+              <label>Fecha de inicio<input type="date" required value={newClient.startISO}
+                onChange={(event) => updateNewClient('startISO', event.target.value)} /></label>
+              <label>Fecha de fin<input type="date" required value={newClient.endISO}
+                onChange={(event) => updateNewClient('endISO', event.target.value)} /></label>
+            </div>
+          </fieldset>
+          {validationError && <p role="alert" className="planillas-client-error">{validationError}</p>}
+          <div className="planillas-client-actions">
+            <button type="button" className="btn btn--ghost" disabled={busy} onClick={closeNewClient}>Cancelar</button>
+            <button type="submit" className="btn" disabled={readOnly}>{busy ? 'Guardando…' : 'Guardar cliente'}</button>
+          </div>
+        </form>
+      </dialog>}
     </main>
     </PlanillasEditContext.Provider>
   );

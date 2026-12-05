@@ -178,3 +178,39 @@ export function validateDateRange(rawValue, { referenceStartISO = null, required
     endISO: formatIso(endDate),
   };
 }
+
+// Enlace directo: el número se normaliza antes de construir la URL.
+export function whatsappChatUrl(contact, { mobile = false } = {}) {
+  const number = normalizeWhatsAppNumber(contact);
+  if (!number) return null;
+  return mobile ? `https://wa.me/${number}` : `https://web.whatsapp.com/send?phone=${number}`;
+}
+
+// KDE/Linux usa el lanzador local de Business; otros equipos conservan su enlace web.
+export function whatsappChatUrlForUserAgent(contact, userAgent = '') {
+  const number = normalizeWhatsAppNumber(contact);
+  if (!number) return null;
+  const mobile = /Android|iPhone|iPad|iPod/i.test(userAgent);
+  if (!mobile && /Linux/i.test(userAgent)) {
+    return `playzone-wa-business://chat?phone=${number}`;
+  }
+  return whatsappChatUrl(contact, { mobile });
+}
+
+// Las fechas del formulario son ISO explícitas; no se infieren años.
+export function validateNewClientDates(startISO, endISO) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!iso.test(startISO || '') || !iso.test(endISO || '')) {
+    return { valid: false, message: 'Indica las fechas de inicio y fin.' };
+  }
+  const display = (value) => `${value.slice(8,10)}/${value.slice(5,7)}/${value.slice(0,4)}`;
+  return validateDateRange(`${display(startISO)} - ${display(endISO)}`, { required: true });
+}
+
+export function contactMatchesSearch(contact, query) {
+  if (!/^\+?[\d\s().-]+$/.test(query)) return false;
+  const digits = query.replace(/\D/g, '');
+  if (digits.length < 3) return false;
+  return String(contact || '').replace(/\D/g, '').includes(digits) ||
+    Boolean(normalizeWhatsAppNumber(contact)?.includes(digits));
+}

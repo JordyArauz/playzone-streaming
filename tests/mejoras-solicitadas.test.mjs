@@ -64,5 +64,5 @@ test('creación rápida de recordatorios deja vacías las observaciones', () => 
 test('resaltado busca la clase real de la tabla, y pestañas tienen sticky', () => {
   const css = read('src/styles.css');
   assert.match(css,/\.planilla-main-table \.planilla-row-match > td/);
-  assert.match(css,/\.planillas-tabs\s*\{\s*position: sticky;/);
+  assert.match(css,/\.planillas-sticky-tools\s*\{\s*position: sticky;/);
 });
