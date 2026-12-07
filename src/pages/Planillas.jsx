@@ -699,7 +699,7 @@ export default function Planillas({
     const today = businessDateISO();
     setEditing(null);
     setValidationError(null);
-    setNewClient({ accountId, sheet: activeSheet, name, contact: '',
+    setNewClient({ accountId, sheet: activeSheet, name, contact: '', device: '',
       profile: fixed ? (fixedProfile || available[0].profile) : '',
       fixedProfiles: fixed ? available.map((member) => member.profile) : [],
       startISO: today, endISO: oneMonthAfterISO(today) });
@@ -737,7 +737,7 @@ export default function Planillas({
       draft.sheet === 'Netflix Compartido' ? sharedProfilePin(
         remoteClients.filter((client) => client.accountId === account.id), draft.profile,
       ) : '',
-      { contact: draft.contact, startISO: dates.startISO, endISO: dates.endISO },
+      { contact: draft.contact, startISO: dates.startISO, endISO: dates.endISO, device: draft.device },
     ));
     if (created?.id) {
       setNewClient(null);
@@ -1720,6 +1720,10 @@ export default function Planillas({
           </div>
 
         <div className="planillas-account-tools">
+          <button type="button" className="planillas-mobile-menu" onClick={onOpenMenu} aria-label="Abrir menú principal">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            <span>Menú</span>
+          </button>
           <form
             className="filters planillas-search"
             role="search"
@@ -1742,8 +1746,11 @@ export default function Planillas({
                   event.currentTarget.blur();
                 }
               }}
-              placeholder="🔍 Buscar cuenta, cliente, perfil o contacto..."
+              placeholder="Buscar cuenta o cliente…"
             />
+            <button className="planillas-search-submit" type="submit" aria-label="Buscar y cerrar teclado">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+            </button>
           </form>
 
           <button
@@ -1838,7 +1845,16 @@ export default function Planillas({
               </select></label>
             ) : <label>Perfil<input value={newClient.profile} onChange={(event) => updateNewClient('profile', event.target.value)} /></label>)}
             <label>Número de contacto<input type="tel" autoComplete="off" placeholder="Ej. 3 3313031"
-              value={newClient.contact} onChange={(event) => updateNewClient('contact', event.target.value)} /></label>
+              value={newClient.contact} onChange={(event) => updateNewClient('contact', event.target.value)}
+              onBlur={(event) => { const checked = validateContact(event.target.value); if (checked.valid) updateNewClient('contact', checked.display); }} /></label>
+            <div className="planillas-device-field">
+              <label>Dispositivo<input value={newClient.device} placeholder="TV, celular, computadora u otro…"
+                onChange={(event) => updateNewClient('device', event.target.value)} /></label>
+              <div className="planillas-device-options" role="group" aria-label="Dispositivos frecuentes">
+                {['TV', 'Celular', 'Computadora'].map((device) => <button type="button" key={device}
+                  aria-pressed={newClient.device === device} onClick={() => updateNewClient('device', device)}>{device}</button>)}
+              </div>
+            </div>
             <div className="planillas-client-dates">
               <label>Fecha de inicio<input type="date" required value={newClient.startISO}
                 onChange={(event) => updateNewClient('startISO', event.target.value)} /></label>

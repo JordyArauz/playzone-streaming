@@ -28,7 +28,7 @@ export function validateContact(rawValue, { required = false } = {}) {
     return { valid: true, display: digits, international: `591${digits}`, country: 'BO' };
   }
   if (/^591[67]\d{7}$/.test(digits)) {
-    return { valid: true, display: `+${digits}`, international: digits, country: 'BO' };
+    return { valid: true, display: digits.slice(3), international: digits, country: 'BO' };
   }
 
   // Bolivia: teléfonos fijos de ocho dígitos (por ejemplo, 57721230).
@@ -37,7 +37,7 @@ export function validateContact(rawValue, { required = false } = {}) {
     return { valid: true, display: digits, international: `591${digits}`, country: 'BO' };
   }
   if (/^591[2-5]\d{7}$/.test(digits)) {
-    return { valid: true, display: `+${digits}`, international: digits, country: 'BO' };
+    return { valid: true, display: digits.slice(3), international: digits, country: 'BO' };
   }
 
   // Chile: móvil internacional +56 9 XXXX XXXX.

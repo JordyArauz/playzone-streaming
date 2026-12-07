@@ -36,7 +36,7 @@ test('Netflix Privado: plaza vacía es virtual y se muestra Disponible en su pos
 });
 
 test('los contactos solicitados pasan la validación y se guardan con el formato correcto', () => {
-  for (const [input, expected] of [['57721230','57721230'], ['+591 57721230','+59157721230'], ['+56 9 8480 9740','+56984809740']]) {
+  for (const [input, expected] of [['57721230','57721230'], ['+591 57721230','57721230'], ['+56 9 8480 9740','+56984809740']]) {
     assert.equal(validateContact(input).valid, true);
     assert.deepEqual(clientPatch('contact', input, {}), {contact:expected});
   }

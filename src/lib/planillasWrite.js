@@ -103,6 +103,7 @@ export async function createClient(db, userId, sheet, account, name, profile = '
     account_id: account.id, platform, client_name: String(name).trim(),
     profile_name: sheet === 'ChatGPT Plus' ? null : asNullable(profile),
     pin: sheet === 'Netflix Compartido' ? asNullable(inheritedPin) : null, contact: asNullable(contact.display),
+    devices: asNullable(details.device),
     start_date: period.startISO, end_date: period.endISO, status: 'Pendiente', owner_id: userId,
     payment_method: 'Sin especificar', payment_status: 'Sin verificar',
   };

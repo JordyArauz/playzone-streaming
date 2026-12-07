@@ -6050,3 +6050,35 @@ html:has(.reminder-secondary-topbar), body:has(.reminder-secondary-topbar), #roo
 .reminder-secondary-topbar { position: sticky; top: 8px; z-index: 35; pointer-events: none; }
 .reminder-secondary-topbar .reminder-center { pointer-events: auto; }
 @media (max-width: 768px) { .reminder-secondary-topbar { top: 64px; } }
+
+/* 6 diciembre: herramientas móviles compactas y dispositivos editables. */
+.planillas-mobile-menu, .planillas-search-submit { display: none; }
+.planillas-device-field { display: grid; gap: 8px; min-width: 0; }
+.planillas-device-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.planillas-device-options button { background: var(--shell); color: var(--text); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.planillas-device-options button[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+@media (max-width: 768px) {
+  /* Menú integrado en la barra persistente, sin segundo botón flotante. */
+  .app-shell:has(.app-content--planillas),
+  .app-shell.app-shell--collapsed:has(.app-content--planillas) { padding-top: 8px; }
+  .app-shell:has(.app-content--planillas) > .mobile-menu-btn { display: none; }
+  .planillas-sticky-tools { top: 0; padding: 8px 0; }
+  .planillas-sticky-tools .planillas-account-tools { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; }
+  .planillas-mobile-menu, .planillas-search-submit { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; min-width: 44px; box-sizing: border-box; border-radius: 11px; border: 1px solid var(--line); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .planillas-mobile-menu { padding: 0 9px; background: var(--primary); color: #fff; }
+  .planillas-mobile-menu svg, .planillas-search-submit svg { flex: 0 0 18px; width: 18px; height: 18px; }
+  .planillas-sticky-tools .planillas-search { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 0; min-width: 0; border: 1px solid var(--line); border-radius: 11px; background: var(--field); overflow: hidden; }
+  .planillas-sticky-tools .planillas-search:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .planillas-sticky-tools .planillas-search input { box-sizing: border-box; min-height: 44px; min-width: 0; padding: 8px 10px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  .planillas-search-submit { border: 0; border-radius: 0; background: var(--shell); color: var(--text); }
+  .planillas-sticky-tools .planillas-add-account-btn { grid-column: 1 / -1; min-height: 40px; }
+  .planillas-platform-row { gap: 6px; }
+  .planillas-sticky-tools .planillas-tabs { padding: 5px 4px; gap: 5px; }
+  .planillas-sticky-tools .planillas-tabs > button[data-sheet] { min-height: 44px; }
+  .planillas-notification-slot .reminder-trigger { min-height: 44px; padding: 6px 8px; }
+}
+@media (max-width: 360px) {
+  .planillas-mobile-menu { padding: 0 7px; }
+  .planillas-mobile-menu span { font-size: 11px; }
+  .planillas-notification-slot .reminder-trigger { font-size: 10px; padding: 5px; gap: 3px; }
+}
